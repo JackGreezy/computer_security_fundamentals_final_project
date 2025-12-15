@@ -1,0 +1,278 @@
+\documentclass[10pt,twocolumn]{article}
+
+\usepackage{graphicx}
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{caption}
+\usepackage{hyperref}
+\usepackage[margin=0.75in]{geometry}
+\usepackage{cite}
+\usepackage{float}
+
+\title{A Comparative Study of Machine Learning Models for Network Intrusion Detection Using the UNSW-NB15 Dataset}
+\author{Jack Greenberg\\
+\texttt{jackg@utexas.edu}\\
+UT Austin, USA}
+\date{December 14, 2025}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+This project evaluates four supervised machine learning classifiers for network intrusion detection on the UNSW-NB15 dataset. We focus on binary classification: Normal traffic vs. Fuzzers attacks. We compare two data regimes: the provided train/test split (distribution shift) and a stratified 70/30 split (i.i.d.). Random Forest achieves the best i.i.d. performance (F1 0.763, ROC-AUC 0.962). Under distribution shift, Linear SVM and Logistic Regression yield better balanced results (F1 0.646, 0.589). Distribution shift reduces recall for tree ensembles, highlighting the need for threshold tuning in deployment.
+\end{abstract}
+
+\textbf{Keywords:} Network intrusion detection, UNSW-NB15, machine learning, distribution shift
+
+\section{Introduction}
+
+An Intrusion Detection System (IDS) monitors network traffic to identify malicious activity. Traditional signature-based IDS match traffic against known attack patterns, but struggle with novel attacks \cite{ali2024intrusion}. Machine learning offers an alternative: models that learn behavioral patterns and generalize to unseen threats.
+
+This project evaluates four machine learning models for intrusion detection using the UNSW-NB15 dataset \cite{moustafa2015unsw} under controlled conditions. We compare Logistic Regression, Linear SVM, Random Forest, and Gradient Boosting under two data regimes: one with distribution shift (original splits) and one without (random stratified split).
+
+\section{Motivation}
+
+Distribution shift occurs when training and test data have different statistical properties \cite{quinonero2008dataset}. In real-world IDS deployment, this happens because attack patterns evolve, network usage changes, and new attack types emerge.
+
+Many IDS evaluations use random splits that guarantee matching distributions, which can overestimate real-world performance. By comparing results under both i.i.d. and shifted conditions, we quantify performance degradation and identify which models are most robust.
+
+We also examine the precision-recall tradeoff: high precision reduces false alarms; high recall ensures attacks are not missed. Different contexts require different balances.
+
+\section{Related Work}
+
+Zhong et al. \cite{zhong2011rf} demonstrated that Random Forest achieves strong performance on intrusion detection benchmarks. Their work showed tree ensembles capture nonlinear feature interactions effectively. However, they evaluated under i.i.d. conditions only.
+
+The UNSW-NB15 dataset \cite{moustafa2015unsw} provides a modern benchmark with contemporary attack types. While widely used, most studies using this dataset evaluate under idealized conditions where training and test distributions match. Few examine robustness under distribution shift, which is critical for real-world deployment where attack patterns change over time. This project explicitly addresses that gap.
+
+\section{System Overview}
+
+The system takes labeled network flow data as input, applies preprocessing and feature encoding, trains multiple classifiers using identical splits, and evaluates their performance using standard intrusion detection metrics.
+
+\textbf{Input:} UNSW-NB15 CSV files containing 49 features per network flow, with attack category labels.
+
+\textbf{Processing:}
+\begin{enumerate}
+    \item Filter to binary task (Normal vs. Fuzzers).
+    \item Select 38 numeric features.
+    \item Apply median imputation and standardization.
+    \item Train four classifiers with balanced class weights.
+\end{enumerate}
+
+\textbf{Output:} Performance metrics (accuracy, precision, recall, F1, ROC-AUC), ROC curves, PR curves, and confusion matrices for each model under each data split.
+
+\section{Architecture}
+
+\subsection{Dataset: UNSW-NB15}
+
+The UNSW-NB15 dataset contains network flows with 49 features \cite{moustafa2015unsw}:
+\begin{itemize}
+    \item \textbf{Flow identifiers:} IPs, ports, protocol.
+    \item \textbf{Statistics:} Duration, bytes, packets.
+    \item \textbf{Content:} HTTP methods, FTP commands.
+    \item \textbf{Timing:} Inter-packet times, jitter.
+    \item \textbf{Labels:} Attack category and binary label.
+\end{itemize}
+
+\subsection{Features Used}
+
+We use 38 numeric features including packet counts (spkts, dpkts), byte counts (sbytes, dbytes), TTL values (sttl, dttl), timing metrics (tcprtt, synack), and connection pattern counts (ct\_srv\_src, ct\_dst\_ltm).
+
+\subsection{Binary Classification Task}
+
+\begin{itemize}
+    \item \textbf{Normal:} Benign network traffic.
+    \item \textbf{Fuzzers:} Attacks sending malformed data to crash applications or discover vulnerabilities.
+\end{itemize}
+
+\subsection{Class Distribution}
+
+\begin{itemize}
+    \item \textbf{Training:} 43,062 flows. Normal: 37,000 (86\%). Fuzzers: 6,062 (14\%).
+    \item \textbf{Test:} 74,184 flows. Normal: 56,000 (75\%). Fuzzers: 18,184 (25\%).
+\end{itemize}
+
+The different ratios create distribution shift.
+
+\subsection{Models}
+
+\begin{itemize}
+    \item \textbf{Logistic Regression:} Balanced weights, max\_iter=400.
+    \item \textbf{Linear SVM:} LinearSVC, balanced weights.
+    \item \textbf{Random Forest:} 200 trees, balanced weights.
+    \item \textbf{Gradient Boosting:} Default parameters.
+\end{itemize}
+
+\subsection{Preprocessing}
+
+Using scikit-learn \cite{pedregosa2011scikit}: median imputation, StandardScaler, balanced class weights.
+
+\section{Experimental Setup}
+
+\subsection{Data Splits}
+
+\begin{itemize}
+    \item \textbf{Provided split:} Original CSVs. Has distribution shift.
+    \item \textbf{Random split:} Stratified 70/30. Guarantees i.i.d.
+\end{itemize}
+
+\subsection{Evaluation Metrics}
+
+We report accuracy, precision, recall, F1, and ROC-AUC for the Fuzzers class. These metrics were chosen to capture both detection effectiveness (recall, F1) and false alarm behavior (precision), which are critical for real-world IDS where missed attacks and alert fatigue both have operational costs.
+
+In the context of intrusion detection, a \textbf{false positive} occurs when benign network traffic is incorrectly classified as an attack, leading to unnecessary alerts and operational overhead. A \textbf{false negative} occurs when an actual attack is misclassified as normal traffic, allowing malicious activity to go undetected. In practice, false negatives are often more costly because they represent missed attacks, while excessive false positives can overwhelm analysts and reduce trust in the IDS.
+
+\section{Experimental Results}
+
+\subsection{Performance Comparison}
+
+Table~\ref{tab:metrics} summarizes all results.
+
+\begin{table*}[t]
+    \caption{Model performance on UNSW-NB15 (Normal vs. Fuzzers). Metrics for Fuzzers class.}
+    \label{tab:metrics}
+    \centering
+    \begin{tabular}{l l c c c c c}
+        \toprule
+        Split & Model & Accuracy & Precision & Recall & F1 & ROC-AUC \\
+        \midrule
+        Provided & Logistic Regression & 0.827 & 0.707 & 0.505 & 0.589 & 0.918 \\
+        Provided & Linear SVM          & 0.837 & 0.693 & 0.604 & 0.646 & 0.923 \\
+        Provided & Random Forest       & 0.792 & 0.891 & 0.171 & 0.287 & 0.913 \\
+        Provided & Gradient Boosting   & 0.783 & 0.875 & 0.132 & 0.230 & 0.932 \\
+        \midrule
+        Random   & Logistic Regression & 0.800 & 0.508 & 0.992 & 0.672 & 0.928 \\
+        Random   & Linear SVM          & 0.800 & 0.508 & 0.994 & 0.673 & 0.927 \\
+        Random   & Random Forest       & 0.907 & 0.805 & 0.726 & 0.763 & 0.962 \\
+        Random   & Gradient Boosting   & 0.884 & 0.774 & 0.621 & 0.689 & 0.948 \\
+        \bottomrule
+    \end{tabular}
+\end{table*}
+
+\subsection{Results Under Distribution Shift}
+
+Under the \textbf{provided split}: Linear SVM achieves best F1 (0.646). RF and GB have high precision but very low recall (0.17, 0.13), missing most attacks.
+
+\subsection{Results Under I.I.D. Conditions}
+
+Under the \textbf{random split}: Random Forest achieves best F1 (0.763) and ROC-AUC (0.962). Tree models outperform linear models when distributions match.
+
+\subsection{ROC and Precision-Recall Curves}
+
+ROC curves (Figures~\ref{fig:roc-provided} and \ref{fig:roc-random}) show all models achieve high AUC. Precision-Recall curves (Figures~\ref{fig:pr-provided} and \ref{fig:pr-random}) reveal the true performance differences under class imbalance.
+
+\subsection{Confusion Matrices}
+
+Figure~\ref{fig:confusion} shows confusion matrices for the best models. Under distribution shift (left), GB misses 87\% of attacks. Under i.i.d. conditions (right), RF achieves more balanced errors.
+
+\section{Discussion}
+
+\subsection{Impact of Distribution Shift}
+
+Distribution shift severely degrades tree ensemble performance. Random Forest F1 drops from 0.763 (i.i.d.) to 0.287 (shift). These models overfit to training distribution. Linear models with balanced weights are more robust.
+
+\subsection{Precision vs. Recall Tradeoff}
+
+Under shift, tree models sacrifice recall for precision, producing many false negatives. Linear models do the opposite. The appropriate balance depends on operational context.
+
+\subsection{ROC vs. PR Curves}
+
+ROC curves can mislead under imbalance because they include true negatives. All models achieve ROC-AUC above 0.91, masking poor recall. PR curves focus on the minority class and should be preferred for IDS evaluation.
+
+\section{Conclusion and Future Work}
+
+This project built a reproducible ML pipeline for intrusion detection on UNSW-NB15. Key findings:
+
+\begin{enumerate}
+    \item Random Forest achieves best i.i.d. performance (F1 0.763).
+    \item Distribution shift severely degrades tree ensemble performance.
+    \item Linear SVM and Logistic Regression are more robust to shift.
+    \item PR curves are more informative than ROC under imbalance.
+\end{enumerate}
+
+\textbf{Future Work:} Threshold tuning, categorical feature encoding, multiclass detection, temporal cross-validation.
+
+\begin{thebibliography}{9}
+
+\bibitem{ali2024intrusion}
+A. H. Ali et al.,
+``Unveiling Machine Learning Strategies and Considerations in Intrusion Detection Systems: A Comprehensive Survey,''
+\textit{Frontiers in Computer Science}, vol. 6, 2024.
+\url{https://www.frontiersin.org/journals/computer-science/articles/10.3389/fcomp.2024.1387354/full}
+
+\bibitem{moustafa2015unsw}
+N. Moustafa and J. Slay,
+``UNSW-NB15: A Comprehensive Data Set for Network Intrusion Detection Systems,''
+in \textit{Proc. Military Communications and Information Systems Conf. (MilCIS)}, IEEE, 2015.
+\url{https://research.unsw.edu.au/projects/unsw-nb15-dataset}
+
+\bibitem{quinonero2008dataset}
+J. Qui\~{n}onero-Candela, M. Sugiyama, A. Schwaighofer, and N. Lawrence,
+\textit{Dataset Shift in Machine Learning}.
+Cambridge, MA, USA: MIT Press, 2008.
+
+\bibitem{pedregosa2011scikit}
+F. Pedregosa et al.,
+``Scikit-learn: Machine Learning in Python,''
+\textit{J. Mach. Learn. Res.}, vol. 12, pp. 2825--2830, 2011.
+\url{https://jmlr.org/papers/v12/pedregosa11a.html}
+
+\bibitem{zhong2011rf}
+Z. Zhong, J. Xu, and Y. Zhu,
+``Random Forest and Its Application in Network Intrusion Detection,''
+in \textit{Adv. Materials Res.}, vol. 267, pp. 308--313, 2011.
+
+\end{thebibliography}
+
+\onecolumn
+
+\begin{figure}[H]
+    \centering
+    \begin{minipage}{0.48\textwidth}
+        \centering
+        \includegraphics[width=\linewidth]{artifacts/roc_provided.png}
+        \caption{ROC curves, provided split (distribution shift).}
+        \label{fig:roc-provided}
+    \end{minipage}
+    \hfill
+    \begin{minipage}{0.48\textwidth}
+        \centering
+        \includegraphics[width=\linewidth]{artifacts/roc_random.png}
+        \caption{ROC curves, random split (i.i.d.).}
+        \label{fig:roc-random}
+    \end{minipage}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \begin{minipage}{0.48\textwidth}
+        \centering
+        \includegraphics[width=\linewidth]{artifacts/pr_provided.png}
+        \caption{Precision-Recall curves, provided split.}
+        \label{fig:pr-provided}
+    \end{minipage}
+    \hfill
+    \begin{minipage}{0.48\textwidth}
+        \centering
+        \includegraphics[width=\linewidth]{artifacts/pr_random.png}
+        \caption{Precision-Recall curves, random split.}
+        \label{fig:pr-random}
+    \end{minipage}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \begin{minipage}{0.48\textwidth}
+        \centering
+        \includegraphics[width=\linewidth]{artifacts/confusion_provided.png}
+    \end{minipage}
+    \hfill
+    \begin{minipage}{0.48\textwidth}
+        \centering
+        \includegraphics[width=\linewidth]{artifacts/confusion_random.png}
+    \end{minipage}
+    \caption{Confusion matrices. Left: Gradient Boosting on provided split (87\% attacks missed). Right: Random Forest on random split (balanced errors).}
+    \label{fig:confusion}
+\end{figure}
+
+\end{document}
